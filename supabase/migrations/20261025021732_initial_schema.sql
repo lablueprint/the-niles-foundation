@@ -31,6 +31,13 @@ create table public.stops (
 -- private schmea: policies need to call is_admin()
 grant usage on schema private to authenticated;
 
+-- Stops table grants
+revoke all on table public.stops from anon, authenticated;
+grant select on table public.stops to anon, authenticated;
+grant insert (name, address, zip_code, latitude, longitude) on table public.stops to authenticated;
+grant update (name, address, zip_code, latitude, longitude) on table public.stops to authenticated;
+grant delete on table public.stops to authenticated;
+
 -- ============================================
 -- FUNCTIONS
 -- ============================================
@@ -117,6 +124,10 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function private.add_user();
 
+-- Automatically update the timestamp when a stop is updated
+create trigger set_updated_at
+  before update on public.stops
+  for each row execute function private.set_updated_at();
 
 -- ============================================
 -- ROW LEVEL SECURITY (RLS)
