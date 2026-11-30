@@ -11,6 +11,20 @@ create schema if not exists private;
 -- TABLES
 -- ============================================
 
+-- Stops table
+create table public.stops (
+    id uuid primary key default gen_random_uuid(),
+    name text not null unique check (char_length(trim(name)) between 1 and 100),
+    address text check (char_length(address) <= 200),
+    zip_code text not null,
+    latitude double precision not null check (latitude between -90 and 90),
+    longitude double precision not null check (longitude between -180 and 180),
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+
+    constraint stops_zip_code_check check (zip_code ~ '^\d{5}$')
+);
+
 -- ============================================
 -- GRANTS
 -- ============================================
@@ -93,6 +107,8 @@ revoke execute on function private.add_user() from public;
 -- INDEXES
 -- ============================================
 
+-- Index for filtering stops by zip code
+create index stops_zip_code_index on public.stops (zip_code);
 
 -- ============================================
 -- TRIGGERS
