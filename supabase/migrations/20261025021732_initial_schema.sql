@@ -132,3 +132,27 @@ create trigger set_updated_at
 -- ============================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================
+
+-- Stops: admin-only policies
+alter table public.stops enable row level security;
+
+create policy "Admins can read all stops"
+on public.stops for select
+to authenticated
+using ((select private.is_admin()));
+
+create policy "Admins can create stops"
+on public.stops for insert
+to authenticated
+with check ((select private.is_admin()));
+
+create policy "Admins can update stops"
+on public.stops for update
+to authenticated
+using ((select private.is_admin()))
+with check ((select private.is_admin()));
+
+create policy "Admins can delete stops"
+on public.stops for delete
+to authenticated
+using ((select private.is_admin()));
