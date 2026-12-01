@@ -39,7 +39,7 @@ create type income_range as enum (
 -- TABLES
 -- ============================================
 create table public.profiles (
-    id  uuid primary key references auth.users (id) on delete cascade not null,
+    id uuid primary key references auth.users (id) on delete cascade not null,
     role public.user_role default 'rider' not null,
     first_name text check (char_length(trim(first_name)) between 1 and 50) not null,
     last_name text check (char_length(last_name) <= 50),
@@ -59,6 +59,21 @@ create table public.profiles (
 -- ============================================
 -- private schmea: policies need to call is_admin()
 grant usage on schema private to authenticated;
+
+revoke all on table public.profiles from anon, authenticated
+
+grant select on table public.profiles to authenticated;
+grant update (
+    first_name, 
+    last_name, 
+    display_name, 
+    phone, 
+    age_range, 
+    income_range, 
+    notify_announcements, 
+    role
+) on table public.profiles to authenticated;
+
 
 -- ============================================
 -- FUNCTIONS
@@ -144,6 +159,9 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function private.add_user();
 
+create trigger set_updated_at
+    before update on public.profiles
+    for each row execute function private.set_updated_at();
 
 -- ============================================
 -- ROW LEVEL SECURITY (RLS)
