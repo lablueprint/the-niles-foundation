@@ -10,12 +10,28 @@ create schema if not exists private;
 -- ============================================
 -- TABLES
 -- ============================================
-
+create table public.routes (
+    id uuid primary key default gen_random_uuid(),
+    name text not null unique check (char_length(name) between 1 and 50),
+    color text not null check (color ~* '^#([0-9a-f]{6})$'),
+    is_active boolean not null default false,
+    encoded_polyline text default null,
+    distance_m integer check (distance_m >= 0),
+    typical_duration_s integer check (typical_duration_s >= 0),
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    constraint active_routes_have_path check (not is_active or encoded_polyline is not null)
+);
 -- ============================================
 -- GRANTS
 -- ============================================
 -- private schmea: policies need to call is_admin()
 grant usage on schema private to authenticated;
+
+revoke all on public.routes from anon, authenticated;
+grant select on public.routes to anon, authenticated;
+grant insert (name, color, is_active), update (name, color, is_active) on public.routes to authenticated;
+
 
 -- ============================================
 -- FUNCTIONS
