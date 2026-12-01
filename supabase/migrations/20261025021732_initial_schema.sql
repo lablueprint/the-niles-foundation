@@ -117,6 +117,10 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function private.add_user();
 
+create trigger set_updated_at
+  before update on public.routes
+  for each row execute function private.set_updated_at();
+
 
 -- ============================================
 -- ROW LEVEL SECURITY (RLS)
