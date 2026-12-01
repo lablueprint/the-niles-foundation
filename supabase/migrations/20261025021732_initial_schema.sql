@@ -40,6 +40,9 @@ grant insert (name, color, is_active), update (name, color, is_active) on public
 
 /***** Private Functions *****/
 
+-- public.profiles isn't created yet; skip body validation so is_admin()/is_driver() can be defined now
+set check_function_bodies = off;
+
 create function private.set_updated_at()
 returns trigger
 language plpgsql
@@ -125,3 +128,27 @@ create trigger set_updated_at
 -- ============================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================
+alter table public.routes enable row level security;
+
+-- anon: active routes only. Must not call private.is_admin(): anon has no usage on schema private.
+create policy "anon can read active routes"
+  on public.routes for select
+  to anon
+  using (is_active);
+
+-- riders/drivers: active routes only; admins: every route
+create policy "authenticated can read active routes, admins read all"
+  on public.routes for select
+  to authenticated
+  using (is_active or (select private.is_admin()));
+
+create policy "admins can insert routes"
+  on public.routes for insert
+  to authenticated
+  with check ((select private.is_admin()));
+
+create policy "admins can update routes"
+  on public.routes for update
+  to authenticated
+  using ((select private.is_admin()))
+  with check ((select private.is_admin()));
