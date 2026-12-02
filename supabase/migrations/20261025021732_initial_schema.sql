@@ -60,7 +60,7 @@ create table public.profiles (
 -- private schmea: policies need to call is_admin()
 grant usage on schema private to authenticated;
 
-revoke all on table public.profiles from anon, authenticated
+revoke all on table public.profiles from anon, authenticated;
 
 grant select on table public.profiles to authenticated;
 grant update (
@@ -70,10 +70,12 @@ grant update (
     phone, 
     age_range, 
     income_range, 
-    notify_announcements, 
-    role
+    notify_announcements,
+    role 
 ) on table public.profiles to authenticated;
 
+revoke all on table public.driver_profiles from anon, authenticated;
+grant select on table public.driver_prifiles to anon, authenticated;
 
 -- ============================================
 -- FUNCTIONS
@@ -166,3 +168,30 @@ create trigger set_updated_at
 -- ============================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================
+
+-- Allows visitors and riders to read driver's id and display name without extra info
+create view public.driver_profiles
+with (security_invoker = false)
+as 
+    select id, display_name
+    from public.driver_profiles
+    where role = 'driver';
+
+alter table public.profiles enable row level security;
+
+
+create policy "profiles: read own row, admins read all"
+on public.profiles
+for select
+to authenticated
+using (
+    id = (select auth.uid())
+    or (select private.is_admin())
+);
+
+create policy "profiles: update own row"
+on public.profiles
+for update
+to authenticated
+using (id = (select auth.uid()))
+with check (id = (select auth.uid()));
