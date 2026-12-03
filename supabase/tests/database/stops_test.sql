@@ -1,5 +1,5 @@
 begin;
-select plan(18);
+select plan(19);
 
 -- ============================================
 -- SETUP (as postgres)
@@ -15,9 +15,9 @@ insert into auth.users (id, email, raw_user_meta_data) values
 update public.profiles set role = 'admin' where id = '00000000-0000-0000-0000-00000000000a';
 update public.profiles set role = 'driver' where id = '00000000-0000-0000-0000-00000000000c';
 
-insert into public.stops (id, name, zip_code, latitude, longitude) values
-  ('10000000-0000-0000-0000-000000000001', 'Ackerman Union', '90024', 34.0705, -118.4441),
-  ('10000000-0000-0000-0000-000000000002', 'Royce Hall', '90024', 34.0729, -118.4422);
+insert into public.stops (id, name, zip_code, latitude, longitude, updated_at) values
+  ('10000000-0000-0000-0000-000000000001', 'Ackerman Union', '90024', 34.0705, -118.4441, '2020-01-01'),
+  ('10000000-0000-0000-0000-000000000002', 'Royce Hall', '90024', 34.0729, -118.4422, '2020-01-01');
 
 -- ============================================
 -- GRANTS
@@ -153,6 +153,12 @@ select is(
   (select name from public.stops where id = '10000000-0000-0000-0000-000000000001'),
   'Ackerman Student Union',
   'admin can edit a stop'
+);
+
+select is(
+  (select updated_at from public.stops where id = '10000000-0000-0000-0000-000000000001'),
+  now(),
+  'editing a stop refreshes updated_at'
 );
 
 delete from public.stops where id = '10000000-0000-0000-0000-000000000002';
