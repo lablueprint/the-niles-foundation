@@ -10,6 +10,31 @@ create schema if not exists private;
 -- ============================================
 -- TABLES
 -- ============================================
+create table public.announcements (
+    id uuid primary key default gen_random_uuid(),
+    title text not null
+        constraint announcements_title_length
+        check(char_length(trim(title)) between 1 and 100),
+    body text not null
+        constraint announcements_body_length
+        check(char_length(trim(body)) between 1 and 2000),
+    link_url text
+        constraint announcements_link_url_length
+        check(char_length(trim(link_url)) between 1 and 500),
+    starts_at timestamptz not null default now(),
+    ends_at timestamptz,
+    send_push boolean not null default false,
+    pushed_at timestamptz,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+
+    constraint announcements_ends_after_starts
+        check (ends_at > starts_at)
+    
+);
+
+create index announcements_starts_at_idx
+    on announcements (starts_at desc);
 
 -- ============================================
 -- GRANTS
@@ -17,10 +42,22 @@ create schema if not exists private;
 -- private schmea: policies need to call is_admin()
 grant usage on schema private to authenticated;
 
+revoke all on table public.announcements from anon, authenticated;
+
+grant select on table public.announcements to anon, authenticated;
+
+grant insert (title, body, link_url, starts_at, ends_at, send_push),
+      update (title, body, link_url, starts_at, ends_at, send_push)
+   on table public.announcements to authenticated;
+
+grant delete on table public.announcements to authenticated;
+
+
+
 -- ============================================
 -- FUNCTIONS
 -- ============================================
-
+set check_function_bodies = off;
 
 /***** Private Functions *****/
 
@@ -101,7 +138,16 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function private.add_user();
 
+create trigger set_updated_at
+  before update 
+  on public.announcements
+  for each row execute function private.set_updated_at();
+
+
+
 
 -- ============================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================
+
+
