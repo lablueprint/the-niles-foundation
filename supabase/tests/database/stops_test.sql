@@ -15,6 +15,8 @@ insert into auth.users (id, email, raw_user_meta_data) values
 update public.profiles set role = 'admin' where id = '00000000-0000-0000-0000-00000000000a';
 update public.profiles set role = 'driver' where id = '00000000-0000-0000-0000-00000000000c';
 
+-- TODO: once route_stops exists, seed an active and an inactive route, then change the anon/rider/driver
+-- "sees no stops" tests to expect only stops on the active route.
 insert into public.stops (id, name, zip_code, latitude, longitude, updated_at) values
   ('10000000-0000-0000-0000-000000000001', 'Ackerman Union', '90024', 34.0705, -118.4441, '2020-01-01'),
   ('10000000-0000-0000-0000-000000000002', 'Royce Hall', '90024', 34.0729, -118.4422, '2020-01-01');
