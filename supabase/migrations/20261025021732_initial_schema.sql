@@ -149,5 +149,41 @@ create trigger set_updated_at
 -- ============================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================
+alter table public.announcements enable row level security;
 
+create policy "anon can read live announcements"
+    on public.announcements
+    for select
+    to anon
+    using (
+        starts_at <= now()
+        and (ends_at is null or ends_at > now())
+    );
 
+create policy "authenticated can read live announcements, admins read all"
+    on public.announcements
+    for select
+    to authenticated
+    using (
+        (select private.is_admin())
+        or (
+            starts_at <= now()
+            and (ends_at is null or ends_at > now())
+        )
+    );
+
+create policy "only admin can insert announcements"
+  on public.announcements for insert
+  to authenticated
+  with check ((select private.is_admin()));
+
+create policy "only admin can update announcements"
+  on public.announcements for update
+  to authenticated 
+  using ((select private.is_admin()))
+  with check ((select private.is_admin()));
+
+create policy "only admin can delete announcements"
+  on public.announcements for delete
+  to authenticated
+  using ((select private.is_admin()));
