@@ -1,5 +1,5 @@
 begin;
-select plan(19);
+select plan(22);
 
 -- ============================================
 -- SETUP (as postgres)
@@ -164,6 +164,30 @@ select is(
 );
 
 delete from public.stops where id = '10000000-0000-0000-0000-000000000002';
+
+select throws_ok(
+  $$ insert into public.stops (name, zip_code, latitude, longitude)
+     values ('Bad Zip', '9002', 34.07, -118.44) $$,
+  '23514',
+  'new row for relation "stops" violates check constraint "stops_zip_code_check"',
+  'zip code must be 5 digits'
+);
+
+select throws_ok(
+  $$ insert into public.stops (name, zip_code, latitude, longitude)
+     values ('Bad Latitude', '90024', 90.0001, -118.44) $$,
+  '23514',
+  'new row for relation "stops" violates check constraint "stops_latitude_check"',
+  'latitude must be between -90 and 90'
+);
+
+select throws_ok(
+  $$ insert into public.stops (name, zip_code, latitude, longitude)
+     values ('Bad Longitude', '90024', 34.07, -180.0001) $$,
+  '23514',
+  'new row for relation "stops" violates check constraint "stops_longitude_check"',
+  'longitude must be between -180 and 180'
+);
 
 reset role;
 
