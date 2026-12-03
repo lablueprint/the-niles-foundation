@@ -74,8 +74,6 @@ grant update (
     role 
 ) on table public.profiles to authenticated;
 
-revoke all on table public.driver_profiles from anon, authenticated;
-grant select on table public.driver_prifiles to anon, authenticated;
 
 -- ============================================
 -- FUNCTIONS
@@ -145,32 +143,43 @@ end;
 $$;
 revoke execute on function private.add_user() from public;
 
-
-/***** Public Functions *****/
-
-create function public.set_user_role(target_id uuid, new_role public.user_role)
-returns void
+create function private.enforce_profile_update_rules()
+returns trigger
 language plpgsql
-security definer set search_path = ''
+set search_path = ''
 as $$
 begin
-    -- Only admins can change roles
-    if not (select private.is_admin()) then
-        raise exception 'Only admins can change roles';
+    if (select auth.uid()) is null then
+        return new;
     end if;
 
-    -- Nobody can change their own role (including admins)
-    if target_id = (select auth.uid()) then
-        raise exception 'You cannot change your own role';
+    if new.role is distinct from old.role then
+        if old.id = (select auth.uid()) then
+            raise exception 'You cannot change your own role';
+        end if;
+        if not (select private.is_admin()) then
+            raise exception 'Only admins can change roles';
+        end if;
     end if;
 
-    update public.profiles
-    set role = new_role
-    where id = target_id;
+    -- Can only change role of other user, not other fields
+    if old.id <> (select auth.uid()) and (
+        new.first_name, new.last_name, new.display_name, new.phone,
+        new.age_range, new.income_range, new.notify_announcements
+    ) is distinct from (
+        old.first_name, old.last_name, old.display_name, old.phone,
+        old.age_range, old.income_range, old.notify_announcements
+    ) then
+        raise exception 'You can only change the role on another user''s profile';
+    end if;
+
+    return new;
 end;
 $$;
-revoke execute on function public.set_user_role(uuid, public.user_role) from public, anon;
-grant execute on function public.set_user_role(uuid, public.user_role) to authenticated;
+revoke execute on function private.enforce_profile_update_rules() from public;
+
+
+/***** Public Functions *****/
 
 -- ============================================
 -- INDEXES
@@ -188,21 +197,27 @@ create trigger set_updated_at
     before update on public.profiles
     for each row execute function private.set_updated_at();
 
-
+create trigger enforce_profile_update_rules
+    before update on public.profiles
+    for each row execute function private.enforce_profile_update_rules();
 -- ============================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================
 
 -- Allows visitors and riders to read driver's id and display name without extra info
 create view public.driver_profiles
-with (security_invoker = false)
+with (security_invoker = false, security_barrier = true)
 as 
     select id, display_name
-    from public.driver_profiles
+    from public.profiles
     where role = 'driver';
 
-alter table public.profiles enable row level security;
+revoke all on table public.driver_profiles from anon, authenticated;
+grant select on table public.driver_profiles to anon, authenticated;
 
+
+
+alter table public.profiles enable row level security;
 
 create policy "profiles: read own row, admins read all"
 on public.profiles
@@ -213,25 +228,10 @@ using (
     or (select private.is_admin())
 );
 
-create policy "profiles: update own row, except for role"
+create policy "profiles: update own row, admins reach others"
 on public.profiles
 for update
 to authenticated
-using (id = (select auth.uid()))
-with check (
-    id = (select auth.uid())
-    and role = (select p.role from public.profiles p where p.id = (select auth.uid()))
-);
-
-create policy "profiles: admins change others' role only"
-on public.profiles for update to authenticated
-using ((select private.is_admin()) and id <> (select auth.uid()))
-with check (
-    (select private.is_admin())
-    and id <> (select auth.uid())
-    and (first_name, last_name, display_name, phone, age_range, income_range, notify_announcements)
-        is not distinct from
-        (select p.first_name, p.last_name, p.display_name, p.phone, p.age_range, p.income_range, p.notify_announcements
-         from public.profiles p where p.id = profiles.id)
-);
+using (id = (select auth.uid()) or (select private.is_admin()))
+with check (id = (select auth.uid()) or (select private.is_admin()));
 
