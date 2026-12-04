@@ -149,10 +149,12 @@ language plpgsql
 set search_path = ''
 as $$
 begin
+    -- If the user is service_role (edge functions, admin API calls)
     if (select auth.uid()) is null then
         return new;
     end if;
 
+    -- If role has changed, you cannot change your own role and only admin can change roles
     if new.role is distinct from old.role then
         if old.id = (select auth.uid()) then
             raise exception 'You cannot change your own role';
@@ -214,8 +216,6 @@ as
 
 revoke all on table public.driver_profiles from anon, authenticated;
 grant select on table public.driver_profiles to anon, authenticated;
-
-
 
 alter table public.profiles enable row level security;
 
