@@ -143,6 +143,21 @@ end;
 $$;
 revoke execute on function private.add_user() from public;
 
+-- Supabase Auth owns auth.users, so when a user changes their email there update the new address into public.profiles.
+create function private.sync_user_email()
+returns trigger
+language plpgsql
+security definer set search_path = ''
+as $$
+begin
+  update public.profiles
+  set email = new.email
+  where id = new.id;
+  return new;
+end;
+$$;
+revoke execute on function private.sync_user_email() from public;
+
 create function private.enforce_profile_update_rules()
 returns trigger
 language plpgsql
@@ -195,6 +210,12 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function private.add_user();
 
+create trigger on_auth_user_email_updated
+  after update of email on auth.users
+  for each row
+  when (old.email is distinct from new.email)
+  execute function private.sync_user_email();
+
 create trigger set_updated_at
     before update on public.profiles
     for each row execute function private.set_updated_at();
@@ -207,15 +228,15 @@ create trigger enforce_profile_update_rules
 -- ============================================
 
 -- Allows visitors and riders to read driver's id and display name without extra info
-create view public.driver_profiles
+create view public.driver_display_names
 with (security_invoker = false, security_barrier = true)
-as 
+as
     select id, display_name
     from public.profiles
     where role = 'driver';
 
-revoke all on table public.driver_profiles from anon, authenticated;
-grant select on table public.driver_profiles to anon, authenticated;
+revoke all on table public.driver_display_names from anon, authenticated;
+grant select on table public.driver_display_names to anon, authenticated;
 
 alter table public.profiles enable row level security;
 

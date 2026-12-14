@@ -8,7 +8,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(52);
+select plan(54);
 
 -- ============================================
 -- SETUP: seed test users (runs as postgres, no signed-in user)
@@ -169,7 +169,7 @@ select throws_ok(
 );
 
 select results_eq(
-    $$ select id, display_name from public.driver_profiles $$,
+    $$ select id, display_name from public.driver_display_names $$,
     $$ values ('22222222-2222-2222-2222-222222222222'::uuid, 'Dana D'::text) $$,
     'Visitors can read driver display names (and only drivers are listed)'
 );
@@ -178,12 +178,12 @@ reset role;
 
 
 -- ============================================
--- 3. DRIVER_PROFILES VIEW SHAPE
+-- 3. DRIVER_DISPLAY_NAMES VIEW SHAPE
 -- ============================================
 select columns_are(
-    'public', 'driver_profiles',
+    'public', 'driver_display_names',
     array['id', 'display_name'],
-    'driver_profiles only exposes id and display_name'
+    'driver_display_names only exposes id and display_name'
 );
 
 
@@ -207,7 +207,7 @@ select is(
 );
 
 select is(
-    (select count(*)::int from public.driver_profiles),
+    (select count(*)::int from public.driver_display_names),
     1,
     'Rider can read driver display names'
 );
@@ -366,9 +366,9 @@ select is(
 );
 
 select is(
-    (select display_name from public.driver_profiles where id = '22222222-2222-2222-2222-222222222222'),
+    (select display_name from public.driver_display_names where id = '22222222-2222-2222-2222-222222222222'),
     'Dana Drives',
-    'driver_profiles shows the driver''s updated display_name'
+    'driver_display_names shows the driver''s updated display_name'
 );
 
 
@@ -486,6 +486,26 @@ select is(
     (select count(*)::int from public.profiles where id = '55555555-5555-5555-5555-555555555555'),
     0,
     'Deleting an auth user deletes their profile'
+);
+
+
+-- ============================================
+-- 9. EMAIL SYNC (private.sync_user_email trigger)
+-- ============================================
+-- Supabase Auth updates auth.users.email once a user confirms an email change.
+update auth.users set email = 'rider2-new@test.com'
+    where id = '44444444-4444-4444-4444-444444444444';
+
+select is(
+    (select email from public.profiles where id = '44444444-4444-4444-4444-444444444444'),
+    'rider2-new@test.com',
+    'Changing the email in auth.users updates the profile email'
+);
+
+select is(
+    (select email from public.profiles where id = '22222222-2222-2222-2222-222222222222'),
+    'driver@test.com',
+    'Other profiles keep their email'
 );
 
 
