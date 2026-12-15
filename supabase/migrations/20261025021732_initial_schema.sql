@@ -55,7 +55,6 @@ create table public.profiles (
     updated_at timestamptz default now() not null
 );
 
--- Stops table
 create table public.stops (
     id uuid primary key default gen_random_uuid(),
     name text not null unique check (char_length(trim(name)) between 1 and 100),
@@ -76,7 +75,6 @@ create table public.stops (
 grant usage on schema private to authenticated;
 
 revoke all on table public.profiles from anon, authenticated;
-
 grant select on table public.profiles to authenticated;
 grant update (
     first_name, 
@@ -89,8 +87,6 @@ grant update (
     role 
 ) on table public.profiles to authenticated;
 
-
--- Stops table grants
 revoke all on table public.stops from anon, authenticated;
 grant select on table public.stops to anon, authenticated;
 grant insert (name, address, zip_code, latitude, longitude) on table public.stops to authenticated;
@@ -100,10 +96,7 @@ grant delete on table public.stops to authenticated;
 -- ============================================
 -- FUNCTIONS
 -- ============================================
-
-
 /***** Private Functions *****/
-
 create function private.set_updated_at()
 returns trigger
 language plpgsql
@@ -165,6 +158,7 @@ end;
 $$;
 revoke execute on function private.add_user() from public;
 
+
 -- Supabase Auth owns auth.users, so when a user changes their email there update the new address into public.profiles.
 create function private.sync_user_email()
 returns trigger
@@ -180,6 +174,7 @@ end;
 $$;
 revoke execute on function private.sync_user_email() from public;
 
+
 -- Strips spaces around names on every insert and update (sign-up and edits)
 create function private.normalize_profile_names()
 returns trigger
@@ -194,6 +189,7 @@ begin
 end;
 $$;
 revoke execute on function private.normalize_profile_names() from public;
+
 
 create function private.enforce_profile_update_rules()
 returns trigger
@@ -266,6 +262,7 @@ create trigger set_updated_at
 create trigger enforce_profile_update_rules
     before update on public.profiles
     for each row execute function private.enforce_profile_update_rules();
+
 -- Automatically update the timestamp when a stop is updated
 create trigger set_updated_at
   before update on public.stops
@@ -274,7 +271,7 @@ create trigger set_updated_at
 -- ============================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================
-
+/***** Profiles *****/
 alter table public.profiles enable row level security;
 
 create policy "profiles: read own row, admins read all"
@@ -293,7 +290,7 @@ to authenticated
 using (id = (select auth.uid()) or (select private.is_admin()))
 with check (id = (select auth.uid()) or (select private.is_admin()));
 
--- Stops: admin-only policies
+/***** Stops *****/
 alter table public.stops enable row level security;
 
 create policy "Admins can read all stops"
@@ -327,6 +324,5 @@ as
     select id, display_name
     from public.profiles
     where role = 'driver';
-
 revoke all on table public.driver_display_names from anon, authenticated;
 grant select on table public.driver_display_names to anon, authenticated;
