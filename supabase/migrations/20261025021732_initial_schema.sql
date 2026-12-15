@@ -6,13 +6,13 @@ create schema if not exists private;
 -- ============================================
 -- ENUMS
 -- ============================================
-create type user_role as enum (
+create type public.user_role as enum (
     'rider',
     'driver',
     'admin'
 );
 
-create type age_range as enum (
+create type public.age_range as enum (
     'under_18', 
     '18_24', 
     '25_34', 
@@ -23,7 +23,7 @@ create type age_range as enum (
     'prefer_not_to_say'
 );
 
-create type income_range as enum (
+create type public.income_range as enum (
     'under_15000', 
     '15000_24999', 
     '25000_34999', 
@@ -41,10 +41,11 @@ create type income_range as enum (
 create table public.profiles (
     id uuid primary key references auth.users (id) on delete cascade not null,
     role public.user_role default 'rider' not null,
-    first_name text check (char_length(trim(first_name)) between 1 and 50) not null,
-    last_name text check (char_length(last_name) <= 50),
+    -- Names are trimmed by private.normalize_profile_names() before these checks run
+    first_name text check (char_length(first_name) between 1 and 50) not null,
+    last_name text check (char_length(last_name) between 1 and 50),
     full_name text generated always as (trim(first_name || ' ' || coalesce(last_name, ''))) stored not null,
-    display_name text check (char_length(trim(display_name)) between 1 and 30),
+    display_name text check (char_length(display_name) between 1 and 30),
     email text not null,
     phone text check (phone ~ '^\+[1-9][0-9]{1,14}$'),
     age_range public.age_range not null,
@@ -158,13 +159,28 @@ end;
 $$;
 revoke execute on function private.sync_user_email() from public;
 
+-- Strips spaces around names on every insert and update (sign-up and edits)
+create function private.normalize_profile_names()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+    new.first_name := trim(new.first_name);
+    new.last_name := nullif(trim(new.last_name), '');
+    new.display_name := nullif(trim(new.display_name), '');
+    return new;
+end;
+$$;
+revoke execute on function private.normalize_profile_names() from public;
+
 create function private.enforce_profile_update_rules()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
-    -- If the user is service_role (edge functions, admin API calls)
+    -- If the user is not signed in (service_role, not signed in, edge functions, admin API calls)
     if (select auth.uid()) is null then
         return new;
     end if;
@@ -216,6 +232,10 @@ create trigger on_auth_user_email_updated
   when (old.email is distinct from new.email)
   execute function private.sync_user_email();
 
+create trigger normalize_profile_names
+    before insert or update on public.profiles
+    for each row execute function private.normalize_profile_names();
+
 create trigger set_updated_at
     before update on public.profiles
     for each row execute function private.set_updated_at();
@@ -223,17 +243,10 @@ create trigger set_updated_at
 create trigger enforce_profile_update_rules
     before update on public.profiles
     for each row execute function private.enforce_profile_update_rules();
+
 -- ============================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================
-
--- Allows visitors and riders to read driver's id and display name without extra info
-create view public.driver_display_names
-with (security_invoker = false, security_barrier = true)
-as
-    select id, display_name
-    from public.profiles
-    where role = 'driver';
 
 revoke all on table public.driver_display_names from anon, authenticated;
 grant select on table public.driver_display_names to anon, authenticated;
@@ -256,3 +269,13 @@ to authenticated
 using (id = (select auth.uid()) or (select private.is_admin()))
 with check (id = (select auth.uid()) or (select private.is_admin()));
 
+-- ============================================
+-- VIEWS
+-- ============================================
+-- Allows visitors and riders to read driver's id and display name without extra info
+create view public.driver_display_names
+with (security_invoker = false, security_barrier = true)
+as
+    select id, display_name
+    from public.profiles
+    where role = 'driver';

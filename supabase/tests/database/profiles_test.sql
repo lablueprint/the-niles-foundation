@@ -8,7 +8,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(54);
+select plan(58);
 
 -- ============================================
 -- SETUP: seed test users (runs as postgres, no signed-in user)
@@ -73,12 +73,18 @@ select is(
 
 insert into auth.users (id, email, raw_user_meta_data) values
     ('55555555-5555-5555-5555-555555555555', 'nolast@test.com',
-     '{"first_name": "Solo", "last_name": "", "age_range": "65_plus", "income_range": "25000_34999"}');
+     '{"first_name": "  Solo  ", "last_name": "   ", "age_range": "65_plus", "income_range": "25000_34999"}');
+
+select is(
+    (select first_name from public.profiles where id = '55555555-5555-5555-5555-555555555555'),
+    'Solo',
+    'Sign up trims spaces around first_name'
+);
 
 select is(
     (select last_name from public.profiles where id = '55555555-5555-5555-5555-555555555555'),
     null,
-    'An empty last_name is stored as null'
+    'A blank last_name is stored as null'
 );
 
 select is(
@@ -226,6 +232,36 @@ select results_eq(
        from public.profiles where id = '11111111-1111-1111-1111-111111111111' $$,
     $$ values ('Riles'::text, 'Riles R'::text, '+15555550123'::text, false) $$,
     'Rider''s updates are saved and full_name is regenerated'
+);
+
+-- Trimming names
+update public.profiles
+    set first_name = '  Riles  ', last_name = '  R  ', display_name = '  RR  '
+    where id = '11111111-1111-1111-1111-111111111111';
+
+select results_eq(
+    $$ select first_name, last_name, display_name, full_name
+       from public.profiles where id = '11111111-1111-1111-1111-111111111111' $$,
+    $$ values ('Riles'::text, 'R'::text, 'RR'::text, 'Riles R'::text) $$,
+    'Spaces around names are trimmed on update'
+);
+
+select throws_ok(
+    $$ update public.profiles set first_name = '   '
+       where id = '11111111-1111-1111-1111-111111111111' $$,
+    '23514',
+    null,
+    'first_name cannot be updated to only spaces'
+);
+
+update public.profiles set last_name = '   ', display_name = '   '
+    where id = '11111111-1111-1111-1111-111111111111';
+
+select results_eq(
+    $$ select last_name, display_name, full_name
+       from public.profiles where id = '11111111-1111-1111-1111-111111111111' $$,
+    $$ values (null::text, null::text, 'Riles'::text) $$,
+    'Blank last_name and display_name are stored as null'
 );
 
 -- Check constraints
@@ -493,8 +529,10 @@ select is(
 -- 9. EMAIL SYNC (private.sync_user_email trigger)
 -- ============================================
 -- Supabase Auth updates auth.users.email once a user confirms an email change.
+set local role supabase_auth_admin;
 update auth.users set email = 'rider2-new@test.com'
     where id = '44444444-4444-4444-4444-444444444444';
+reset role;
 
 select is(
     (select email from public.profiles where id = '44444444-4444-4444-4444-444444444444'),
