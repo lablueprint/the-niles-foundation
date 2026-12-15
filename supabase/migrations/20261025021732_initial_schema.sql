@@ -275,9 +275,6 @@ create trigger set_updated_at
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================
 
-revoke all on table public.driver_display_names from anon, authenticated;
-grant select on table public.driver_display_names to anon, authenticated;
-
 alter table public.profiles enable row level security;
 
 create policy "profiles: read own row, admins read all"
@@ -295,17 +292,6 @@ for update
 to authenticated
 using (id = (select auth.uid()) or (select private.is_admin()))
 with check (id = (select auth.uid()) or (select private.is_admin()));
-
--- ============================================
--- VIEWS
--- ============================================
--- Allows visitors and riders to read driver's id and display name without extra info
-create view public.driver_display_names
-with (security_invoker = false, security_barrier = true)
-as
-    select id, display_name
-    from public.profiles
-    where role = 'driver';
 
 -- Stops: admin-only policies
 alter table public.stops enable row level security;
@@ -330,3 +316,17 @@ create policy "Admins can delete stops"
 on public.stops for delete
 to authenticated
 using ((select private.is_admin()));
+
+-- ============================================
+-- VIEWS
+-- ============================================
+-- Allows visitors and riders to read driver's id and display name without extra info
+create view public.driver_display_names
+with (security_invoker = false, security_barrier = true)
+as
+    select id, display_name
+    from public.profiles
+    where role = 'driver';
+
+revoke all on table public.driver_display_names from anon, authenticated;
+grant select on table public.driver_display_names to anon, authenticated;
