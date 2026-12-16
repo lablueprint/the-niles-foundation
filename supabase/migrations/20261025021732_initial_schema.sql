@@ -55,18 +55,6 @@ create table public.profiles (
     updated_at timestamptz default now() not null
 );
 
-create table public.stops (
-    id uuid primary key default gen_random_uuid(),
-    name text not null unique check (char_length(trim(name)) between 1 and 100),
-    address text check (char_length(address) <= 200),
-    zip_code text not null,
-    latitude double precision not null check (latitude between -90 and 90),
-    longitude double precision not null check (longitude between -180 and 180),
-    created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-
-    constraint stops_zip_code_check check (zip_code ~ '^\d{5}$')
-);
 create table public.routes (
     id uuid primary key default gen_random_uuid(),
     name text not null unique check (char_length(name) between 1 and 50),
@@ -79,10 +67,23 @@ create table public.routes (
     updated_at timestamptz not null default now(),
     constraint active_routes_have_path check (not is_active or encoded_polyline is not null)
 );
+
+create table public.stops (
+    id uuid primary key default gen_random_uuid(),
+    name text not null unique check (char_length(trim(name)) between 1 and 100),
+    address text check (char_length(address) <= 200),
+    zip_code text not null,
+    latitude double precision not null check (latitude between -90 and 90),
+    longitude double precision not null check (longitude between -180 and 180),
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+
+    constraint stops_zip_code_check check (zip_code ~ '^\d{5}$')
+);
+
 -- ============================================
 -- GRANTS
 -- ============================================
--- private schmea: policies need to call is_admin()
 grant usage on schema private to authenticated;
 
 revoke all on table public.profiles from anon, authenticated;
@@ -113,9 +114,6 @@ grant insert (name, color, is_active), update (name, color, is_active) on public
 -- FUNCTIONS
 -- ============================================
 /***** Private Functions *****/
-
--- public.profiles isn't created yet; skip body validation so is_admin()/is_driver() can be defined now
-set check_function_bodies = off;
 create function private.set_updated_at()
 returns trigger
 language plpgsql
@@ -260,6 +258,10 @@ create index stops_zip_code_index on public.stops (zip_code);
 -- ============================================
 -- TRIGGERS
 -- ============================================
+create trigger set_updated_at before update on public.profiles for each row execute function private.set_updated_at();
+create trigger set_updated_at before update on public.stops for each row execute function private.set_updated_at();
+create trigger set_updated_at before update on public.routes for each row execute function private.set_updated_at();
+
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute function private.add_user();
@@ -274,21 +276,9 @@ create trigger normalize_profile_names
     before insert or update on public.profiles
     for each row execute function private.normalize_profile_names();
 
-create trigger set_updated_at
-    before update on public.profiles
-    for each row execute function private.set_updated_at();
-
 create trigger enforce_profile_update_rules
     before update on public.profiles
     for each row execute function private.enforce_profile_update_rules();
-
--- Automatically update the timestamp when a stop is updated
-create trigger set_updated_at
-  before update on public.stops
-  for each row execute function private.set_updated_at();
-create trigger set_updated_at
-  before update on public.routes
-  for each row execute function private.set_updated_at();
 
 
 -- ============================================
@@ -312,6 +302,29 @@ for update
 to authenticated
 using (id = (select auth.uid()) or (select private.is_admin()))
 with check (id = (select auth.uid()) or (select private.is_admin()));
+
+
+/***** Routes *****/
+create policy "anon can read active routes"
+  on public.routes for select
+  to anon
+  using (is_active);
+
+create policy "authenticated can read active routes, admins read all"
+  on public.routes for select
+  to authenticated
+  using (is_active or (select private.is_admin()));
+
+create policy "admins can insert routes"
+  on public.routes for insert
+  to authenticated
+  with check ((select private.is_admin()));
+
+create policy "admins can update routes"
+  on public.routes for update
+  to authenticated
+  using ((select private.is_admin()))
+  with check ((select private.is_admin()));
 
 /***** Stops *****/
 alter table public.stops enable row level security;
@@ -351,26 +364,3 @@ revoke all on table public.driver_display_names from anon, authenticated;
 grant select on table public.driver_display_names to anon, authenticated;
 
 alter table public.routes enable row level security;
-
--- anon: active routes only. Must not call private.is_admin(): anon has no usage on schema private.
-create policy "anon can read active routes"
-  on public.routes for select
-  to anon
-  using (is_active);
-
--- riders/drivers: active routes only; admins: every route
-create policy "authenticated can read active routes, admins read all"
-  on public.routes for select
-  to authenticated
-  using (is_active or (select private.is_admin()));
-
-create policy "admins can insert routes"
-  on public.routes for insert
-  to authenticated
-  with check ((select private.is_admin()));
-
-create policy "admins can update routes"
-  on public.routes for update
-  to authenticated
-  using ((select private.is_admin()))
-  with check ((select private.is_admin()));
