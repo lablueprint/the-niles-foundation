@@ -13,24 +13,24 @@ create type public.user_role as enum (
 );
 
 create type public.age_range as enum (
-    'under_18', 
-    '18_24', 
-    '25_34', 
-    '35_44', 
+    'under_18',
+    '18_24',
+    '25_34',
+    '35_44',
     '45_54',
     '55_64',
-    '65_plus', 
+    '65_plus',
     'prefer_not_to_say'
 );
 
 create type public.income_range as enum (
-    'under_15000', 
-    '15000_24999', 
-    '25000_34999', 
-    '35000_49999', 
-    '50000_74999', 
-    '75000_99999', 
-    '100000_plus', 
+    'under_15000',
+    '15000_24999',
+    '25000_34999',
+    '35000_49999',
+    '50000_74999',
+    '75000_99999',
+    '100000_plus',
     'prefer_not_to_say'
 );
 
@@ -44,7 +44,9 @@ create table public.profiles (
     -- Names are trimmed by private.normalize_profile_names() before these checks run
     first_name text check (char_length(first_name) between 1 and 50) not null,
     last_name text check (char_length(last_name) between 1 and 50),
-    full_name text generated always as (trim(first_name || ' ' || coalesce(last_name, ''))) stored not null,
+    full_name text generated always as (
+        trim(first_name || ' ' || coalesce(last_name, ''))
+    ) stored not null,
     display_name text check (char_length(display_name) between 1 and 30),
     email text not null,
     phone text check (phone ~ '^\+[1-9][0-9]{1,14}$'),
@@ -89,14 +91,14 @@ grant usage on schema private to authenticated;
 revoke all on table public.profiles from anon, authenticated;
 grant select on table public.profiles to authenticated;
 grant update (
-    first_name, 
-    last_name, 
-    display_name, 
-    phone, 
-    age_range, 
-    income_range, 
+    first_name,
+    last_name,
+    display_name,
+    phone,
+    age_range,
+    income_range,
     notify_announcements,
-    role 
+    role
 ) on table public.profiles to authenticated;
 
 revoke all on table public.stops from anon, authenticated;
@@ -107,7 +109,8 @@ grant delete on table public.stops to authenticated;
 
 revoke all on public.routes from anon, authenticated;
 grant select on public.routes to anon, authenticated;
-grant insert (name, color, is_active), update (name, color, is_active) on public.routes to authenticated;
+grant insert (name, color, is_active),
+update (name, color, is_active) on public.routes to authenticated;
 
 
 -- ============================================
@@ -263,22 +266,22 @@ create trigger set_updated_at before update on public.stops for each row execute
 create trigger set_updated_at before update on public.routes for each row execute function private.set_updated_at();
 
 create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute function private.add_user();
+after insert on auth.users
+for each row execute function private.add_user();
 
 create trigger on_auth_user_email_updated
-  after update of email on auth.users
-  for each row
-  when (old.email is distinct from new.email)
-  execute function private.sync_user_email();
+after update of email on auth.users
+for each row
+when (old.email is distinct from new.email)
+execute function private.sync_user_email();
 
 create trigger normalize_profile_names
-    before insert or update on public.profiles
-    for each row execute function private.normalize_profile_names();
+before insert or update on public.profiles
+for each row execute function private.normalize_profile_names();
 
 create trigger enforce_profile_update_rules
-    before update on public.profiles
-    for each row execute function private.enforce_profile_update_rules();
+before update on public.profiles
+for each row execute function private.enforce_profile_update_rules();
 
 
 -- ============================================
@@ -306,25 +309,25 @@ with check (id = (select auth.uid()) or (select private.is_admin()));
 
 /***** Routes *****/
 create policy "anon can read active routes"
-  on public.routes for select
-  to anon
-  using (is_active);
+on public.routes for select
+to anon
+using (is_active);
 
 create policy "authenticated can read active routes, admins read all"
-  on public.routes for select
-  to authenticated
-  using (is_active or (select private.is_admin()));
+on public.routes for select
+to authenticated
+using (is_active or (select private.is_admin()));
 
 create policy "admins can insert routes"
-  on public.routes for insert
-  to authenticated
-  with check ((select private.is_admin()));
+on public.routes for insert
+to authenticated
+with check ((select private.is_admin()));
 
 create policy "admins can update routes"
-  on public.routes for update
-  to authenticated
-  using ((select private.is_admin()))
-  with check ((select private.is_admin()));
+on public.routes for update
+to authenticated
+using ((select private.is_admin()))
+with check ((select private.is_admin()));
 
 /***** Stops *****/
 alter table public.stops enable row level security;
@@ -357,9 +360,11 @@ using ((select private.is_admin()));
 create view public.driver_display_names
 with (security_invoker = false, security_barrier = true)
 as
-    select id, display_name
-    from public.profiles
-    where role = 'driver';
+select
+    id,
+    display_name
+from public.profiles
+where role = 'driver';
 revoke all on table public.driver_display_names from anon, authenticated;
 grant select on table public.driver_display_names to anon, authenticated;
 
