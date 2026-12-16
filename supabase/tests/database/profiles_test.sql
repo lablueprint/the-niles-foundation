@@ -529,10 +529,8 @@ select is(
 -- 9. EMAIL SYNC (private.sync_user_email trigger)
 -- ============================================
 -- Supabase Auth updates auth.users.email once a user confirms an email change.
-set local role supabase_auth_admin;
 update auth.users set email = 'rider2-new@test.com'
     where id = '44444444-4444-4444-4444-444444444444';
-reset role;
 
 select is(
     (select email from public.profiles where id = '44444444-4444-4444-4444-444444444444'),

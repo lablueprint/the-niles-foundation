@@ -55,6 +55,19 @@ create table public.profiles (
     updated_at timestamptz default now() not null
 );
 
+create table public.stops (
+    id uuid primary key default gen_random_uuid(),
+    name text not null unique check (char_length(trim(name)) between 1 and 100),
+    address text check (char_length(address) <= 200),
+    zip_code text not null,
+    latitude double precision not null check (latitude between -90 and 90),
+    longitude double precision not null check (longitude between -180 and 180),
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+
+    constraint stops_zip_code_check check (zip_code ~ '^\d{5}$')
+);
+
 -- ============================================
 -- GRANTS
 -- ============================================
@@ -62,7 +75,6 @@ create table public.profiles (
 grant usage on schema private to authenticated;
 
 revoke all on table public.profiles from anon, authenticated;
-
 grant select on table public.profiles to authenticated;
 grant update (
     first_name, 
@@ -75,14 +87,16 @@ grant update (
     role 
 ) on table public.profiles to authenticated;
 
+revoke all on table public.stops from anon, authenticated;
+grant select on table public.stops to anon, authenticated;
+grant insert (name, address, zip_code, latitude, longitude) on table public.stops to authenticated;
+grant update (name, address, zip_code, latitude, longitude) on table public.stops to authenticated;
+grant delete on table public.stops to authenticated;
 
 -- ============================================
 -- FUNCTIONS
 -- ============================================
-
-
 /***** Private Functions *****/
-
 create function private.set_updated_at()
 returns trigger
 language plpgsql
@@ -144,6 +158,7 @@ end;
 $$;
 revoke execute on function private.add_user() from public;
 
+
 -- Supabase Auth owns auth.users, so when a user changes their email there update the new address into public.profiles.
 create function private.sync_user_email()
 returns trigger
@@ -159,6 +174,7 @@ end;
 $$;
 revoke execute on function private.sync_user_email() from public;
 
+
 -- Strips spaces around names on every insert and update (sign-up and edits)
 create function private.normalize_profile_names()
 returns trigger
@@ -173,6 +189,7 @@ begin
 end;
 $$;
 revoke execute on function private.normalize_profile_names() from public;
+
 
 create function private.enforce_profile_update_rules()
 returns trigger
@@ -218,6 +235,8 @@ revoke execute on function private.enforce_profile_update_rules() from public;
 -- INDEXES
 -- ============================================
 
+-- Index for filtering stops by zip code
+create index stops_zip_code_index on public.stops (zip_code);
 
 -- ============================================
 -- TRIGGERS
@@ -244,13 +263,15 @@ create trigger enforce_profile_update_rules
     before update on public.profiles
     for each row execute function private.enforce_profile_update_rules();
 
+-- Automatically update the timestamp when a stop is updated
+create trigger set_updated_at
+  before update on public.stops
+  for each row execute function private.set_updated_at();
+
 -- ============================================
 -- ROW LEVEL SECURITY (RLS)
 -- ============================================
-
-revoke all on table public.driver_display_names from anon, authenticated;
-grant select on table public.driver_display_names to anon, authenticated;
-
+/***** Profiles *****/
 alter table public.profiles enable row level security;
 
 create policy "profiles: read own row, admins read all"
@@ -269,6 +290,30 @@ to authenticated
 using (id = (select auth.uid()) or (select private.is_admin()))
 with check (id = (select auth.uid()) or (select private.is_admin()));
 
+/***** Stops *****/
+alter table public.stops enable row level security;
+
+create policy "Admins can read all stops"
+on public.stops for select
+to authenticated
+using ((select private.is_admin()));
+
+create policy "Admins can create stops"
+on public.stops for insert
+to authenticated
+with check ((select private.is_admin()));
+
+create policy "Admins can update stops"
+on public.stops for update
+to authenticated
+using ((select private.is_admin()))
+with check ((select private.is_admin()));
+
+create policy "Admins can delete stops"
+on public.stops for delete
+to authenticated
+using ((select private.is_admin()));
+
 -- ============================================
 -- VIEWS
 -- ============================================
@@ -279,3 +324,5 @@ as
     select id, display_name
     from public.profiles
     where role = 'driver';
+revoke all on table public.driver_display_names from anon, authenticated;
+grant select on table public.driver_display_names to anon, authenticated;
